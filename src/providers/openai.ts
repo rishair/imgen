@@ -70,6 +70,7 @@ export class OpenAIProvider implements ImageProvider {
   constructor(apiKey?: string) {
     this.client = new OpenAI({
       apiKey: apiKey || process.env.OPENAI_API_KEY,
+      timeout: 120_000,
     });
   }
 
@@ -95,27 +96,60 @@ export class OpenAIProvider implements ImageProvider {
       throw new Error(`Image file not found: ${imagePath}`);
     }
 
-    const imageFile = fs.createReadStream(imagePath);
+    // Read image and encode as base64 data URL
+    const imageData = fs.readFileSync(imagePath);
+    const ext = path.extname(imagePath).slice(1).toLowerCase();
+    const mime =
+      ext === "jpg" || ext === "jpeg"
+        ? "image/jpeg"
+        : ext === "webp"
+          ? "image/webp"
+          : "image/png";
+    const dataUrl = `data:${mime};base64,${imageData.toString("base64")}`;
 
-    const editParams: OpenAI.Images.ImageEditParams = {
-      model: "gpt-image-1",
-      image: imageFile,
-      prompt: options.prompt,
-      size: mapSize(options.size),
-      quality: mapQuality(options.quality),
-      n: 1,
-    };
+    // Use Responses API with gpt-4o + image_generation tool
+    const response = await this.client.responses.create({
+      model: "gpt-4o",
+      input: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "input_image",
+              image_url: dataUrl,
+              detail: "auto",
+            },
+            {
+              type: "input_text",
+              text: `Edit this image: ${options.prompt}`,
+            },
+          ],
+        },
+      ],
+      tools: [
+        {
+          type: "image_generation",
+          size: mapSize(options.size),
+          quality: mapQuality(options.quality),
+        } as any,
+      ],
+    });
 
-    if (options.maskPath) {
-      const maskPath = path.resolve(options.maskPath);
-      if (!fs.existsSync(maskPath)) {
-        throw new Error(`Mask file not found: ${maskPath}`);
+    // Extract generated image from response output
+    for (const item of response.output) {
+      if (item.type === "image_generation_call") {
+        const result = item as any;
+        if (result.result) {
+          return {
+            buffer: Buffer.from(result.result, "base64"),
+            format,
+          };
+        }
       }
-      editParams.mask = fs.createReadStream(maskPath);
     }
 
-    const response = await this.client.images.edit(editParams);
-
-    return decodeResponse(response, format);
+    throw new Error(
+      "No image returned from OpenAI edit. Ensure your OpenAI organization is verified (https://platform.openai.com/settings/organization/general)."
+    );
   }
 }
