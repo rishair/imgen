@@ -1,7 +1,7 @@
 {
   "name": "imgen",
   "version": "0.1.0",
-  "description": "AI image generator and editor CLI — generate and edit images from the command line using OpenAI and fal.ai",
+  "description": "AI image generator and editor CLI — generate and edit images from the command line using OpenAI, fal.ai, and OpenRouter",
   "main": "dist/index.js",
   "bin": {
     "imgen": "dist/cli.js"
@@ -12,7 +12,7 @@
     "start": "node dist/cli.js",
     "prepublishOnly": "npm run build"
   },
-  "keywords": ["image", "generator", "editor", "ai", "openai", "dalle", "gpt-image", "flux", "fal", "cli"],
+  "keywords": ["image", "generator", "editor", "ai", "openai", "dalle", "gpt-image", "flux", "fal", "openrouter", "nano-banana", "gemini", "cli"],
   "author": "",
   "license": "MIT",
   "type": "commonjs",

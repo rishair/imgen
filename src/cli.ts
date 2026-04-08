@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 
 import { Command } from "commander";
-import { createProvider, type ProviderName } from "./providers";
+import {
+  createProvider,
+  type ProviderName,
+  OPENROUTER_MODELS,
+  DEFAULT_OPENROUTER_MODEL,
+} from "./providers";
 import { saveImage } from "./output";
 import type { ImageSize, ImageQuality, ImageFormat } from "./types";
 
@@ -20,8 +25,12 @@ program
   .argument("<prompt>", "Text description of the image to generate")
   .option(
     "-p, --provider <provider>",
-    "AI provider (openai, fal)",
+    "AI provider (openai, fal, openrouter)",
     "openai"
+  )
+  .option(
+    "-m, --model <model>",
+    "Model to use (openrouter: gpt-5-image, gpt-5-image-mini, nano-banana-2, nano-banana, or any model ID)"
   )
   .option(
     "-s, --size <size>",
@@ -37,7 +46,9 @@ program
   .option("-o, --output <path>", "Output file path")
   .action(async (prompt: string, opts) => {
     await runWithSpinner("Generating image", async () => {
-      const provider = createProvider(opts.provider as ProviderName);
+      const provider = createProvider(opts.provider as ProviderName, {
+        model: opts.model,
+      });
       const result = await provider.generate({
         prompt,
         size: opts.size as ImageSize,
@@ -58,10 +69,14 @@ program
   .argument("<prompt>", "Text description of the edit to make")
   .option(
     "-p, --provider <provider>",
-    "AI provider (openai, fal)",
+    "AI provider (openai, fal, openrouter)",
     "openai"
   )
-  .option("-m, --mask <path>", "Path to mask image (white = edit area)")
+  .option(
+    "-m, --model <model>",
+    "Model to use (openrouter: gpt-5-image, gpt-5-image-mini, nano-banana-2, nano-banana, or any model ID)"
+  )
+  .option("--mask <path>", "Path to mask image (white = edit area)")
   .option(
     "-s, --size <size>",
     "Image size (1024x1024, 1536x1024, 1024x1536, auto)",
@@ -76,7 +91,9 @@ program
   .option("-o, --output <path>", "Output file path")
   .action(async (image: string, prompt: string, opts) => {
     await runWithSpinner("Editing image", async () => {
-      const provider = createProvider(opts.provider as ProviderName);
+      const provider = createProvider(opts.provider as ProviderName, {
+        model: opts.model,
+      });
       const result = await provider.edit({
         imagePath: image,
         prompt,
@@ -89,6 +106,26 @@ program
       const filePath = saveImage(result, opts.output);
       return filePath;
     });
+  });
+
+program
+  .command("models")
+  .description("List available OpenRouter image generation models")
+  .action(async () => {
+    const { default: chalk } = await import("chalk");
+    console.log(chalk.bold("\nOpenRouter model shortcuts:\n"));
+    const shortcuts = Object.entries(OPENROUTER_MODELS).filter(
+      ([key, val]) => !key.includes("/")
+    );
+    for (const [shortcut, fullId] of shortcuts) {
+      const isDefault = fullId === DEFAULT_OPENROUTER_MODEL;
+      const label = isDefault ? ` ${chalk.green("(default)")}` : "";
+      console.log(`  ${chalk.cyan(shortcut.padEnd(20))} -> ${fullId}${label}`);
+    }
+    console.log(
+      `\n  You can also pass any OpenRouter model ID directly with ${chalk.yellow("--model")}.`
+    );
+    console.log();
   });
 
 async function runWithSpinner(
